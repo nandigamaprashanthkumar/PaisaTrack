@@ -27,6 +27,7 @@ fun DashboardScreen(
     state: DashboardState,
     recent: List<TxnEntity>,
     importing: Boolean,
+    status: String?,
     onImport: () -> Unit,
     onClear: () -> Unit
 ) {
@@ -36,6 +37,7 @@ fun DashboardScreen(
     ) {
         item { Spacer(Modifier.height(8.dp)) }
         item { HeaderRow(importing, onImport, onClear) }
+        if (importing || status != null) item { StatusLine(importing, status) }
         item { SummaryCards(state) }
         if (state.trend.isNotEmpty()) item { TrendCard(state.trend) }
         if (state.accounts.isNotEmpty()) item { AccountsCard(state.accounts) }
@@ -45,12 +47,18 @@ fun DashboardScreen(
                 modifier = Modifier.padding(top = 4.dp))
         }
         if (recent.isEmpty()) {
-            item { EmptyHint() }
+            item { EmptyHint(importing) }
         } else {
             items(recent.take(60)) { txn -> TxnRow(txn, txn.id in state.transferIds) }
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
+}
+
+@Composable
+private fun StatusLine(importing: Boolean, status: String?) {
+    val text = if (importing) "Reading your messages…" else (status ?: "")
+    Text(text, fontSize = 12.sp, color = Color.Gray)
 }
 
 @Composable
@@ -220,16 +228,25 @@ private fun TxnRow(txn: TxnEntity, isTransfer: Boolean) {
 }
 
 @Composable
-private fun EmptyHint() {
+private fun EmptyHint(importing: Boolean) {
     Card {
         Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("No transactions yet", fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Grant SMS permission and tap Re-scan to import your existing bank messages. " +
-                    "New transaction SMS will then appear here automatically.",
-                fontSize = 13.sp, color = Color.Gray
-            )
+            if (importing) {
+                Text("Reading your messages…", fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text("Scanning your inbox for bank and UPI transactions.",
+                    fontSize = 13.sp, color = Color.Gray)
+            } else {
+                Text("No transactions found yet", fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "No bank/UPI transaction messages were recognised in your inbox. New " +
+                        "transaction SMS will appear here the moment they arrive. If you do have " +
+                        "bank messages, tap Re-scan — and if one still isn't picked up, share the " +
+                        "format so it can be added.",
+                    fontSize = 13.sp, color = Color.Gray
+                )
+            }
         }
     }
 }

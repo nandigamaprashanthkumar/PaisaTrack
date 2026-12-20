@@ -30,16 +30,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _importing = MutableStateFlow(false)
     val importing: StateFlow<Boolean> = _importing
 
-    fun importInbox() {
+    /** Null until the first scan finishes; then a short human-readable summary. */
+    private val _status = MutableStateFlow<String?>(null)
+    val status: StateFlow<String?> = _status
+
+    @Volatile private var scannedOnce = false
+    @Volatile private var running = false
+
+    /** Import the inbox. Skips automatically if it already ran, unless force = true. */
+    fun importInbox(force: Boolean = false) {
+        if (running) return
+        if (scannedOnce && !force) return
+        running = true
         viewModelScope.launch(Dispatchers.IO) {
             _importing.value = true
             try {
-                InboxImporter.importAll(getApplication())
+                val r = InboxImporter.importAll(getApplication())
+                scannedOnce = true
+                _status.value = "Scanned ${r.scanned} messages · found ${r.parsed} transactions"
+            } catch (e: Exception) {
+                _status.value = "Couldn't read messages: ${e.message ?: "unknown error"}"
             } finally {
                 _importing.value = false
+                running = false
             }
         }
     }
 
-    fun clearAll() = viewModelScope.launch(Dispatchers.IO) { repo.clear() }
+    fun clearAll() = viewModelScope.launch(Dispatchers.IO) {
+        repo.clear()
+        scannedOnce = false
+        _status.value = null
+    }
 }

@@ -12,7 +12,9 @@ import com.prashanth.paisatrack.data.TxnRepository
  */
 object InboxImporter {
 
-    suspend fun importAll(context: Context): Int {
+    data class Result(val scanned: Int, val parsed: Int)
+
+    suspend fun importAll(context: Context): Result {
         val repo = TxnRepository(context.applicationContext)
         val resolver = context.contentResolver
         val projection = arrayOf(
@@ -20,22 +22,32 @@ object InboxImporter {
             Telephony.Sms.BODY,
             Telephony.Sms.DATE
         )
+        var scanned = 0
         val parsed = ArrayList<TxnEntity>()
-        resolver.query(
-            Telephony.Sms.Inbox.CONTENT_URI, projection, null, null,
-            Telephony.Sms.DATE + " DESC"
-        )?.use { c ->
-            val iAddr = c.getColumnIndex(Telephony.Sms.ADDRESS)
-            val iBody = c.getColumnIndex(Telephony.Sms.BODY)
-            val iDate = c.getColumnIndex(Telephony.Sms.DATE)
-            while (c.moveToNext()) {
-                val addr = if (iAddr >= 0) c.getString(iAddr) ?: "Unknown" else "Unknown"
-                val body = if (iBody >= 0) c.getString(iBody) ?: "" else ""
-                val date = if (iDate >= 0) c.getLong(iDate) else System.currentTimeMillis()
-                SmsParser.toEntity(body, addr, date)?.let { parsed.add(it) }
+        try {
+            resolver.query(
+                Telephony.Sms.Inbox.CONTENT_URI, projection, null, null,
+                Telephony.Sms.DATE + " DESC"
+            )?.use { c ->
+                val iAddr = c.getColumnIndex(Telephony.Sms.ADDRESS)
+                val iBody = c.getColumnIndex(Telephony.Sms.BODY)
+                val iDate = c.getColumnIndex(Telephony.Sms.DATE)
+                while (c.moveToNext()) {
+                    scanned++
+                    val addr = if (iAddr >= 0) c.getString(iAddr) ?: "Unknown" else "Unknown"
+                    val body = if (iBody >= 0) c.getString(iBody) ?: "" else ""
+                    val date = if (iDate >= 0) c.getLong(iDate) else System.currentTimeMillis()
+                    try {
+                        SmsParser.toEntity(body, addr, date)?.let { parsed.add(it) }
+                    } catch (_: Exception) {
+                        // A single malformed message must never break the whole import.
+                    }
+                }
             }
+            if (parsed.isNotEmpty()) repo.addAll(parsed)
+        } catch (_: Exception) {
+            // Reading the inbox can fail on some OEM ROMs; fail soft instead of crashing.
         }
-        repo.addAll(parsed)
-        return parsed.size
+        return Result(scanned, parsed.size)
     }
 }
