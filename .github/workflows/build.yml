@@ -1,11 +1,13 @@
 name: Build PaisaTrack APK
 
-# Builds an installable debug APK on every push and lets you download it
-# from the run's "Artifacts" section. No Android Studio needed.
 on:
   push:
     branches: [ "**" ]
-  workflow_dispatch:   # also lets you run it manually from the Actions tab
+    paths-ignore: [ "apk/**" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -20,8 +22,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Use the runner's preinstalled Android SDK
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "Using Android SDK at: $SDK"
+          echo "sdk.dir=$SDK" > local.properties
+          # Accept licenses defensively; ignore any tooling-version noise.
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
 
       - name: Make gradlew executable
         run: chmod +x ./gradlew
@@ -29,7 +36,17 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Upload APK
+      - name: Publish APK back into the branch (so it can be pulled)
+        run: |
+          mkdir -p apk
+          cp app/build/outputs/apk/debug/app-debug.apk apk/PaisaTrack.apk
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add apk/PaisaTrack.apk
+          git commit -m "Built PaisaTrack.apk [skip ci]" || echo "no changes"
+          git push
+
+      - name: Upload APK as artifact too
         uses: actions/upload-artifact@v4
         with:
           name: PaisaTrack-debug-apk
