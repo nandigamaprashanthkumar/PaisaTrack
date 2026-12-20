@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -21,7 +22,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val dashboard: StateFlow<DashboardState> =
-        repo.observeAll().map { Aggregator.build(it) }
+        repo.observeAll()
+            .map { Aggregator.build(it) }
+            .flowOn(Dispatchers.Default)   // crunch the numbers off the UI thread
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardState())
 
     private val _importing = MutableStateFlow(false)
